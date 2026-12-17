@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>F.R.I.D.A.Y.</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#050b14">
+<style>
+:root{--bg:#050b14;--c:#2ee6ff;--p:#0b1626;--b:#12314d}
+*{box-sizing:border-box}
+body{margin:0;height:100dvh;display:flex;flex-direction:column;background:radial-gradient(circle at 50% 20%,#0a2238,var(--bg) 62%);color:#d8f6ff;font:15px/1.5 system-ui,sans-serif}
+header{display:flex;justify-content:space-between;align-items:center;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;letter-spacing:.3em;color:var(--c);font-size:13px}
+#st{font-size:11px;letter-spacing:.1em;padding:3px 10px;border:1px solid;border-radius:99px}
+.on{color:#4dff9a}.off{color:#ffb347}
+#orb{flex:none;width:120px;height:120px;margin:4px auto 8px;border-radius:50%;border:3px solid var(--c);box-shadow:0 0 30px var(--c),inset 0 0 30px var(--c);background:radial-gradient(circle,#fff 0,var(--c) 18%,transparent 62%);animation:p 3s ease-in-out infinite;cursor:pointer}
+#orb.listen{animation-duration:.8s;border-color:#4dff9a;box-shadow:0 0 40px #4dff9a,inset 0 0 30px #4dff9a}
+#orb.speak{animation-duration:.5s}
+@keyframes p{50%{transform:scale(1.08);filter:brightness(1.3)}}
+#log{flex:1;overflow:auto;padding:8px 16px;display:flex;flex-direction:column;gap:8px}
+.m{max-width:85%;padding:8px 12px;border-radius:12px;background:var(--p);border:1px solid var(--b)}
+.u{align-self:flex-end;border-color:var(--c)}
+form{display:flex;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom))}
+input,button{font:inherit;color:inherit;background:var(--p);border:1px solid var(--b);border-radius:10px;padding:10px}
+input{flex:1;min-width:0}input[type=checkbox]{flex:none;padding:0}
+button{cursor:pointer;color:var(--c)}
+#set{display:none;padding:12px 16px;flex-direction:column;gap:6px;border-bottom:1px solid var(--b)}
+#set.open{display:flex}label{font-size:12px;color:#7a8ca3}
+</style></head>
+<body>
+<header><span>F.R.I.D.A.Y.</span><span id="st">ONLINE</span><button id="gear" type="button">⚙</button></header>
+<div id="set">
+<label>Anthropic API key (online brain; stored only on this device)</label><input id="key" type="password" placeholder="sk-ant-…">
+<label>What should I call you?</label><input id="ttl">
+<label><input id="wk" type="checkbox"> Always listen for the wake word “Friday”</label>
+</div>
+<div id="orb" title="Tap to talk"></div>
+<div id="log"></div>
+<form id="f"><input id="q" placeholder="Type, or tap the core to speak…" autocomplete="off"><button>Send</button></form>
+<script>
+const $=s=>document.querySelector(s),L=localStorage,log=$('#log'),orb=$('#orb');
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+const cfg={key:L.fk||'',title:L.ft||'boss',wake:false};
+let hist=[],manual=false,active=false,talking=false,rec;
+$('#key').value=cfg.key;$('#ttl').value=cfg.title;
+const add=(t,c)=>{const d=document.createElement('div');d.className='m '+c;d.textContent=t;log.append(d);log.scrollTop=log.scrollHeight};
+const net=()=>{const s=$('#st'),o=navigator.onLine;s.textContent=o?'ONLINE':'OFFLINE';s.className=o?'on':'off'};
+addEventListener('online',net);addEventListener('offline',net);net();
+
+function say(t){
+  add(t,'f');
+  if(!window.speechSynthesis)return;
+  talking=true;if(rec&&active)rec.abort();
+  speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(t),v=speechSynthesis.getVoices().find(v=>/female|zira|samantha|hazel/i.test(v.name));
+  if(v)u.voice=v;
+  u.onstart=()=>orb.classList.add('speak');
+  u.onend=u.onerror=()=>{talking=false;orb.classList.remove('speak');if(cfg.wake)setTimeout(listen,300)};
+  speechSynthesis.speak(u);
+}
+
+function listen(){
+  if(!SR||active||talking)return;
+  rec=new SR();rec.lang=navigator.language||'en-US';
+  rec.onstart=()=>{active=true;orb.classList.add('listen')};
+  rec.onend=()=>{active=false;orb.classList.remove('listen');if(cfg.wake&&!talking)setTimeout(listen,300)};
+  rec.onerror=e=>{if(['not-allowed','network','service-not-allowed'].includes(e.error)){cfg.wake=false;$('#wk').checked=false;add(e.error==='network'?`Voice input needs a connection on this device. You can still type, ${cfg.title}.`:'Microphone access is blocked.','f')}};
+  rec.onresult=e=>{
+    let t=e.results[0][0].transcript.trim();const w=/\bfriday\b[,.!]?\s*/i;
+    if(cfg.wake&&!manual){if(!w.test(t))return;t=t.replace(w,'')}
+    if(t){manual=false;handle(t)}else{manual=true;say(`Yes, ${cfg.title}?`)}
+  };
+  try{rec.start()}catch{}
+}
+
+const J=['I would tell you a UDP joke, but you might not get it.','I’d tell you a construction joke, but I’m still working on it.','Why do programmers prefer dark mode? Because light attracts bugs.'];
+function local(q){
+  const s=q.toLowerCase().replace(/[?!.]+$/,'').trim(),T=cfg.title,N=()=>JSON.parse(L.fn||'[]');let m;
+  if(/^(hi|hello|hey)\b/.test(s))return `Hello, ${T}. What do you need?`;
+  if(/^(thanks|thank you)/.test(s))return `Always, ${T}.`;
+  if(/what time is it|what('?s| is) the time|current time/.test(s))return `It’s ${new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}, ${T}.`;
+  if(/what('?s| is) (the |today'?s )?(date|day)|what day is it/.test(s))return `Today is ${new Date().toLocaleDateString([],{weekday:'long',day:'numeric',month:'long',year:'numeric'})}.`;
+  const U={sec:[1e3,'second'],min:[6e4,'minute'],hour:[36e5,'hour'],hr:[36e5,'hour']};
+  if(m=s.match(/(?:timer|remind me)(?: for| in)?\s+(\d+)\s*(sec|min|hour|hr)/)){const n=+m[1],u=U[m[2]];setTimeout(()=>say(`${T}, your ${n} ${u[1]} timer is up.`),n*u[0]);return `Timer set for ${n} ${u[1]}${n>1?'s':''}. Keep this app open until then.`}
+  if(m=s.match(/^(?:take a note|note|remember)(?: that)?\s+(.+)/)){const n=N();n.push(m[1]);L.fn=JSON.stringify(n);return 'Noted.'}
+  if(/(read|what are) (my )?notes/.test(s)){const n=N().slice(-5);return n.length?'Your notes: '+n.join('. '):'You have no notes yet.'}
+  if(/clear (my )?notes/.test(s)){L.fn='[]';return 'Notes cleared.'}
+  const e=s.replace(/^(what('?s| is)|calculate|compute)\s*/,'').replace(/plus/g,'+').replace(/minus/g,'-').replace(/times|multiplied by|\bx\b/g,'*').replace(/divided by/g,'/').replace(/\^/g,'**').replace(/,/g,'');
+  if(/^[\d\s+\-*/().%]+$/.test(e)&&/\d/.test(e)&&/[+\-*/%]/.test(e)){try{const r=Function(`"use strict";return(${e})`)();if(isFinite(r))return `It’s ${+r.toFixed(6)}, ${T}.`}catch{}}
+  if(/joke/.test(s))return J[Math.random()*J.length|0];
+  if(/who are you|your name/.test(s))return 'I’m F.R.I.D.A.Y., your personal AI assistant. I run on your device and, when online, think with Claude.';
+  if(/^help|what can you do/.test(s))return 'Offline, I can tell the time and date, do maths, set timers, take notes and tell jokes. Online with an API key, I can answer almost anything.';
+  if(m=s.match(/^open (youtube|google|gmail|github|maps)/)){
+    if(!navigator.onLine)return `I’m offline, ${T}, so I can’t open websites.`;
+    open('https://'+{youtube:'www.youtube.com',google:'www.google.com',gmail:'mail.google.com',github:'github.com',maps:'maps.google.com'}[m[1]],'_blank');return `Opening ${m[1]}.`;
+  }
+  return null;
+}
+
+async function claude(q){
+  hist.push({role:'user',content:q});hist=hist.slice(-15);
+  const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':cfg.key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},body:JSON.stringify({model:'claude-sonnet-5-5',max_tokens:300,system:`You are F.R.I.D.A.Y., a calm, witty, highly capable AI assistant like the one in Iron Man. Address the user as "${cfg.title}". Your replies are spoken aloud: 1-3 sentences, no markdown, no emojis, dry humour.`,messages:hist})});
+  if(!r.ok)throw new Error(r.status);
+  const t=(await r.json()).content.map(b=>b.text||'').join('').trim();
+  hist.push({role:'assistant',content:t});return t;
+}
+
+async function handle(q){
+  add(q,'u');let a=local(q);
+  if(a===null){
+    if(navigator.onLine&&cfg.key){try{a=await claude(q)}catch{hist.pop();a=`My online core isn’t responding, ${cfg.title}. Check the API key in settings.`}}
+    else a=cfg.key?`I’m offline, ${cfg.title}, so I can only run local commands. Say help to hear them.`:`Add your API key in settings to unlock my full intelligence, ${cfg.title}. Say help for my offline commands.`;
+  }
+  say(a);
+}
+
+$('#f').onsubmit=e=>{e.preventDefault();const t=$('#q').value.trim();$('#q').value='';if(t)handle(t)};
+orb.onclick=()=>{if(!SR)return say('Voice input isn’t supported in this browser. Try Chrome or Edge, or just type.');speechSynthesis.cancel();manual=true;listen()};
+$('#gear').onclick=()=>$('#set').classList.toggle('open');
+$('#key').onchange=e=>{cfg.key=L.fk=e.target.value.trim()};
+$('#ttl').onchange=e=>{cfg.title=L.ft=e.target.value.trim()||'boss'};
+$('#wk').onchange=e=>{cfg.wake=e.target.checked;if(cfg.wake){manual=false;listen()}else if(rec)rec.abort()};
+add(`F.R.I.D.A.Y. online. Tap the core to talk or type, ${cfg.title}.`,'f');
+if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+</script></body></html>
